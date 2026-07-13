@@ -34,6 +34,19 @@ npx tsc --noEmit -p tsconfig.app.json
 
 테스트 프레임워크를 새로 도입할 경우 이 섹션을 갱신할 것.
 
+## 게임 기획/설계 문서
+
+이 저장소는 "팡(Pang)" 게임을 만드는 프로젝트다. 관련 기획/설계 문서는 다음과 같이 정리되어 있으며, 기능 작업 전 먼저 확인한다.
+
+- `docs/PRD.md` — 원작 팡 게임의 전반적인 특징 개요 (Mission 1 기준)
+- `docs/FEATURES/main.md` — 메인 화면 구성
+- `docs/FEATURES/game_rule.md` — 게임 룰 상세 규칙
+- `docs/FEATURES/mission1.md` — Mission 1 난이도 및 규칙
+- `docs/PLAN.md` — Phase 별 개발 계획 (각 Phase는 사람이 직접 실행/테스트 가능한 단위로 구성됨)
+- `docs/design/` — Phase별 상세 설계 문서. `docs/PLAN.md`의 Phase 번호에 1:1 대응하는 `docs/design/phase{N}.md` 형식으로 Phase가 진행될 때마다 하나씩 추가된다 (예: Phase 1 설계는 `docs/design/phase1.md`).
+
+에이전트용 문서 인덱스는 `AGENTS.md`에도 정리되어 있다.
+
 ## 아키텍처
 
 - `index.html` → `src/main.tsx`에서 `#root`에 `<App />`을 `StrictMode`로 마운트하는 표준 Vite 엔트리 구조.

@@ -1,0 +1,54 @@
+.main-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100vh;
+  text-align: center;
+}
+
+.main-screen .description {
+  font-size: 20px;
+  color: var(--text-h);
+}
+
+.main-screen .controls-hint {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.main-screen-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.main-screen-actions button {
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+}
+
+.start-button {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid var(--accent-border);
+}
+
+.start-button:hover {
+  box-shadow: var(--shadow);
+}
+
+.exit-button {
+  color: var(--text);
+  background: transparent;
+  border: 2px solid var(--border);
+}
+
+.exit-button:hover {
+  box-shadow: var(--shadow);
+}
