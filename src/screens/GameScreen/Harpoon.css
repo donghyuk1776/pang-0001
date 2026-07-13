@@ -1,0 +1,6 @@
+.harpoon {
+  position: absolute;
+  width: 3px;
+  background: #444;
+  transform: translateX(-50%);
+}
