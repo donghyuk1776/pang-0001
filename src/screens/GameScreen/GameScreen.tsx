@@ -1,9 +1,13 @@
 import './GameScreen.css'
+import Player from './Player'
 
 function GameScreen() {
   return (
     <main className="game-screen">
-      <p>게임 화면 (준비 중)</p>
+      <div className="stage">
+        <div className="stage-floor" />
+        <Player />
+      </div>
     </main>
   )
 }

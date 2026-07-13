@@ -4,3 +4,23 @@
   justify-content: center;
   height: 100vh;
 }
+
+.stage {
+  position: relative;
+  width: 800px;
+  height: 500px;
+  max-width: 95vw;
+  background: #cdeeff;
+  border: 2px solid var(--border);
+  overflow: hidden;
+}
+
+.stage-floor {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: #7a5230;
+  border-top: 2px solid #5c3d22;
+}

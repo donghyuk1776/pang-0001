@@ -1,0 +1,10 @@
+.player {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 40px;
+  background: var(--accent);
+  border-radius: 6px 6px 2px 2px;
+}
