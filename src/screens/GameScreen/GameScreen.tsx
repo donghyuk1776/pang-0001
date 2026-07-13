@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import './GameScreen.css'
 import Player from './Player'
+import Hud from './Hud'
 
 const STAGE_WIDTH = 800
 const PLAYER_WIDTH = 32
 const PLAYER_SPEED = 300 // px per second
+const INITIAL_LIVES = 3
+const INITIAL_SCORE = 0
 
 const LEFT_KEYS = ['arrowleft', 'a']
 const RIGHT_KEYS = ['arrowright', 'd']
@@ -67,6 +70,7 @@ function GameScreen() {
 
   return (
     <main className="game-screen">
+      <Hud lives={INITIAL_LIVES} score={INITIAL_SCORE} />
       <div className="stage">
         <div className="stage-floor" />
         <Player x={playerX} />
