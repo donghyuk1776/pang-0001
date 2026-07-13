@@ -4,11 +4,14 @@ import Player from './Player'
 import Hud from './Hud'
 import Harpoon from './Harpoon'
 import Balloon from './Balloon'
+import EndOverlay from './EndOverlay'
+import { setHighScoreIfHigher } from '../../highScore'
 
 const STAGE_WIDTH = 800
 const STAGE_HEIGHT = 500
 const FLOOR_SURFACE_Y = 24 // stage-floor의 윗면 (여기가 실질적인 지면)
 const PLAYER_WIDTH = 32
+const PLAYER_HEIGHT = 40 // Player.css의 height와 일치해야 함
 const PLAYER_SPEED = 300 // px per second
 const HARPOON_SPEED = 500 // px per second
 const HARPOON_HIT_HALF_WIDTH = 8 // 충돌 판정용 여유폭 (시각적 두께 3px보다 넓게)
@@ -26,13 +29,15 @@ type BalloonTier = 'large' | 'medium' | 'small' | 'tiny'
 
 const BALLOON_TIERS: Record<
   BalloonTier,
-  { size: number; launchVy: number; color: string; next: BalloonTier | null }
+  { size: number; launchVy: number; color: string; next: BalloonTier | null; points: number }
 > = {
-  large: { size: 48, launchVy: 480, color: '#e63946', next: 'medium' },
-  medium: { size: 36, launchVy: 400, color: '#f4a261', next: 'small' },
-  small: { size: 26, launchVy: 320, color: '#f6d55c', next: 'tiny' },
-  tiny: { size: 16, launchVy: 240, color: '#ffe08a', next: null },
+  large: { size: 48, launchVy: 480, color: '#e63946', next: 'medium', points: 100 },
+  medium: { size: 36, launchVy: 400, color: '#f4a261', next: 'small', points: 200 },
+  small: { size: 26, launchVy: 320, color: '#f6d55c', next: 'tiny', points: 300 },
+  tiny: { size: 16, launchVy: 240, color: '#ffe08a', next: null, points: 500 },
 }
+
+type GameStatus = 'playing' | 'gameover' | 'clear'
 
 interface HarpoonState {
   x: number
@@ -56,6 +61,9 @@ interface GameState {
   playerX: number
   harpoon: HarpoonState | null
   balloons: BalloonState[]
+  lives: number
+  score: number
+  status: GameStatus
 }
 
 function createBalloon(
@@ -90,6 +98,9 @@ function createInitialGameState(genId: IdGenerator): GameState {
     playerX: (STAGE_WIDTH - PLAYER_WIDTH) / 2,
     harpoon: null,
     balloons: createInitialBalloons(genId),
+    lives: INITIAL_LIVES,
+    score: INITIAL_SCORE,
+    status: 'playing',
   }
 }
 
@@ -137,6 +148,25 @@ function isHitByHarpoon(balloon: BalloonState, harpoon: HarpoonState): boolean {
   return horizontalOverlap && verticalOverlap
 }
 
+function isPlayerHitByBalloon(playerX: number, balloon: BalloonState): boolean {
+  const playerLeft = playerX
+  const playerRight = playerX + PLAYER_WIDTH
+  const playerBottom = FLOOR_SURFACE_Y
+  const playerTop = FLOOR_SURFACE_Y + PLAYER_HEIGHT
+
+  const balloonLeft = balloon.x
+  const balloonRight = balloon.x + balloon.size
+  const balloonBottom = balloon.y
+  const balloonTop = balloon.y + balloon.size
+
+  return (
+    balloonRight > playerLeft &&
+    balloonLeft < playerRight &&
+    balloonTop > playerBottom &&
+    balloonBottom < playerTop
+  )
+}
+
 function splitBalloon(genId: IdGenerator, balloon: BalloonState): BalloonState[] {
   const nextTier = BALLOON_TIERS[balloon.tier].next
   if (nextTier === null) return []
@@ -148,13 +178,23 @@ function splitBalloon(genId: IdGenerator, balloon: BalloonState): BalloonState[]
   ]
 }
 
-function GameScreen() {
+interface GameScreenProps {
+  onReturnToMain: () => void
+}
+
+function GameScreen({ onReturnToMain }: GameScreenProps) {
   const nextBalloonId = useRef(0)
   const genBalloonId: IdGenerator = () => nextBalloonId.current++
   const [gameState, setGameState] = useState<GameState>(() =>
     createInitialGameState(genBalloonId),
   )
   const pressedKeys = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (gameState.status !== 'playing') {
+      setHighScoreIfHigher(gameState.score)
+    }
+  }, [gameState.status, gameState.score])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -167,14 +207,13 @@ function GameScreen() {
       if (event.code === 'Space') {
         event.preventDefault()
         if (!event.repeat) {
-          setGameState((prev) =>
-            prev.harpoon === null
-              ? {
-                  ...prev,
-                  harpoon: { x: prev.playerX + PLAYER_WIDTH / 2, tipY: LAUNCH_Y },
-                }
-              : prev,
-          )
+          setGameState((prev) => {
+            if (prev.status !== 'playing' || prev.harpoon !== null) return prev
+            return {
+              ...prev,
+              harpoon: { x: prev.playerX + PLAYER_WIDTH / 2, tipY: LAUNCH_Y },
+            }
+          })
         }
       }
     }
@@ -199,6 +238,8 @@ function GameScreen() {
       lastTime = time
 
       setGameState((prev) => {
+        if (prev.status !== 'playing') return prev
+
         const movingLeft = LEFT_KEYS.some((key) => pressedKeys.current.has(key))
         const movingRight = RIGHT_KEYS.some((key) => pressedKeys.current.has(key))
 
@@ -218,6 +259,7 @@ function GameScreen() {
         }
 
         let nextBalloons = prev.balloons.map((balloon) => stepBalloon(balloon, deltaSeconds))
+        let nextScore = prev.score
 
         if (nextHarpoon) {
           const hitIndex = nextBalloons.findIndex((balloon) =>
@@ -225,6 +267,7 @@ function GameScreen() {
           )
           if (hitIndex !== -1) {
             const hitBalloon = nextBalloons[hitIndex]
+            nextScore += BALLOON_TIERS[hitBalloon.tier].points
             nextBalloons = [
               ...nextBalloons.slice(0, hitIndex),
               ...nextBalloons.slice(hitIndex + 1),
@@ -234,7 +277,47 @@ function GameScreen() {
           }
         }
 
-        return { playerX: nextPlayerX, harpoon: nextHarpoon, balloons: nextBalloons }
+        if (nextBalloons.length === 0) {
+          return {
+            playerX: nextPlayerX,
+            harpoon: nextHarpoon,
+            balloons: nextBalloons,
+            lives: prev.lives,
+            score: nextScore,
+            status: 'clear',
+          }
+        }
+
+        const hitByBalloon = nextBalloons.some((balloon) =>
+          isPlayerHitByBalloon(nextPlayerX, balloon),
+        )
+        if (hitByBalloon) {
+          const nextLives = prev.lives - 1
+          if (nextLives <= 0) {
+            return {
+              playerX: nextPlayerX,
+              harpoon: nextHarpoon,
+              balloons: nextBalloons,
+              lives: 0,
+              score: nextScore,
+              status: 'gameover',
+            }
+          }
+          return {
+            ...createInitialGameState(genBalloonId),
+            lives: nextLives,
+            score: nextScore,
+          }
+        }
+
+        return {
+          playerX: nextPlayerX,
+          harpoon: nextHarpoon,
+          balloons: nextBalloons,
+          lives: prev.lives,
+          score: nextScore,
+          status: 'playing',
+        }
       })
 
       animationFrameId = requestAnimationFrame(tick)
@@ -249,11 +332,11 @@ function GameScreen() {
     }
   }, [])
 
-  const { playerX, harpoon, balloons } = gameState
+  const { playerX, harpoon, balloons, lives, score, status } = gameState
 
   return (
     <main className="game-screen">
-      <Hud lives={INITIAL_LIVES} score={INITIAL_SCORE} />
+      <Hud lives={lives} score={score} />
       <div className="stage">
         <div className="stage-floor" />
         <Player x={playerX} />
@@ -269,6 +352,12 @@ function GameScreen() {
             color={balloon.color}
           />
         ))}
+        {status === 'gameover' && (
+          <EndOverlay title="게임 오버" score={score} onReturnToMain={onReturnToMain} />
+        )}
+        {status === 'clear' && (
+          <EndOverlay title="Mission 1 클리어!" score={score} onReturnToMain={onReturnToMain} />
+        )}
       </div>
     </main>
   )

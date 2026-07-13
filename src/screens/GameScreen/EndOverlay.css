@@ -1,0 +1,35 @@
+.end-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.end-overlay-title {
+  font-size: 32px;
+  font-weight: 600;
+}
+
+.end-overlay-score {
+  font-size: 20px;
+}
+
+.end-overlay button {
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid var(--accent-border);
+}
+
+.end-overlay button:hover {
+  box-shadow: var(--shadow);
+}

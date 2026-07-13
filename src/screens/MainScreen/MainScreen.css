@@ -18,6 +18,11 @@
   color: var(--text);
 }
 
+.main-screen .high-score {
+  font-size: 16px;
+  color: var(--text-h);
+}
+
 .main-screen-actions {
   display: flex;
   gap: 12px;
