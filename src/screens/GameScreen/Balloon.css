@@ -1,0 +1,5 @@
+.balloon {
+  position: absolute;
+  border-radius: 50%;
+  box-shadow: inset -4px -4px 6px rgba(0, 0, 0, 0.2);
+}

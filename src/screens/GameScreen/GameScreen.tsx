@@ -3,13 +3,18 @@ import './GameScreen.css'
 import Player from './Player'
 import Hud from './Hud'
 import Harpoon from './Harpoon'
+import Balloon from './Balloon'
 
 const STAGE_WIDTH = 800
 const STAGE_HEIGHT = 500
+const FLOOR_SURFACE_Y = 24 // stage-floor의 윗면 (여기가 실질적인 지면)
 const PLAYER_WIDTH = 32
 const PLAYER_SPEED = 300 // px per second
 const HARPOON_SPEED = 500 // px per second
+const HARPOON_HIT_HALF_WIDTH = 8 // 충돌 판정용 여유폭 (시각적 두께 3px보다 넓게)
 const LAUNCH_Y = 64 // 플레이어 하단 오프셋(24) + 플레이어 높이(40)
+const GRAVITY = 900 // px per second^2
+const BALLOON_SPLIT_SPEED = 140 // px per second
 const INITIAL_LIVES = 3
 const INITIAL_SCORE = 0
 
@@ -17,20 +22,139 @@ const LEFT_KEYS = ['arrowleft', 'a']
 const RIGHT_KEYS = ['arrowright', 'd']
 const CONTROLLED_KEYS = [...LEFT_KEYS, ...RIGHT_KEYS]
 
+type BalloonTier = 'large' | 'medium' | 'small' | 'tiny'
+
+const BALLOON_TIERS: Record<
+  BalloonTier,
+  { size: number; launchVy: number; color: string; next: BalloonTier | null }
+> = {
+  large: { size: 48, launchVy: 480, color: '#e63946', next: 'medium' },
+  medium: { size: 36, launchVy: 400, color: '#f4a261', next: 'small' },
+  small: { size: 26, launchVy: 320, color: '#f6d55c', next: 'tiny' },
+  tiny: { size: 16, launchVy: 240, color: '#ffe08a', next: null },
+}
+
 interface HarpoonState {
   x: number
   tipY: number
 }
 
-function GameScreen() {
-  const [playerX, setPlayerX] = useState((STAGE_WIDTH - PLAYER_WIDTH) / 2)
-  const [harpoon, setHarpoon] = useState<HarpoonState | null>(null)
-  const pressedKeys = useRef(new Set<string>())
-  const playerXRef = useRef(playerX)
+interface BalloonState {
+  id: number
+  tier: BalloonTier
+  size: number
+  color: string
+  x: number
+  y: number
+  vx: number
+  vy: number
+}
 
-  useEffect(() => {
-    playerXRef.current = playerX
-  }, [playerX])
+type IdGenerator = () => number
+
+interface GameState {
+  playerX: number
+  harpoon: HarpoonState | null
+  balloons: BalloonState[]
+}
+
+function createBalloon(
+  genId: IdGenerator,
+  tier: BalloonTier,
+  centerX: number,
+  y: number,
+  vx: number,
+): BalloonState {
+  const { size, launchVy, color } = BALLOON_TIERS[tier]
+  return {
+    id: genId(),
+    tier,
+    size,
+    color,
+    x: centerX - size / 2,
+    y,
+    vx,
+    vy: launchVy,
+  }
+}
+
+function createInitialBalloons(genId: IdGenerator): BalloonState[] {
+  return [
+    createBalloon(genId, 'large', 220, FLOOR_SURFACE_Y, 120),
+    createBalloon(genId, 'large', 580, FLOOR_SURFACE_Y, -120),
+  ]
+}
+
+function createInitialGameState(genId: IdGenerator): GameState {
+  return {
+    playerX: (STAGE_WIDTH - PLAYER_WIDTH) / 2,
+    harpoon: null,
+    balloons: createInitialBalloons(genId),
+  }
+}
+
+function stepBalloon(balloon: BalloonState, deltaSeconds: number): BalloonState {
+  let vy = balloon.vy - GRAVITY * deltaSeconds
+  let x = balloon.x + balloon.vx * deltaSeconds
+  let y = balloon.y + vy * deltaSeconds
+  let vx = balloon.vx
+
+  const minX = 0
+  const maxX = STAGE_WIDTH - balloon.size
+  if (x < minX) {
+    x = minX + (minX - x)
+    vx = -vx
+  } else if (x > maxX) {
+    x = maxX - (x - maxX)
+    vx = -vx
+  }
+
+  const minY = FLOOR_SURFACE_Y
+  const maxY = STAGE_HEIGHT - balloon.size
+  if (y < minY) {
+    y = minY + (minY - y)
+    vy = -vy
+  } else if (y > maxY) {
+    y = maxY - (y - maxY)
+    vy = -vy
+  }
+
+  return { ...balloon, x, y, vx, vy }
+}
+
+function isHitByHarpoon(balloon: BalloonState, harpoon: HarpoonState): boolean {
+  const balloonLeft = balloon.x
+  const balloonRight = balloon.x + balloon.size
+  const balloonBottom = balloon.y
+  const balloonTop = balloon.y + balloon.size
+
+  const harpoonLeft = harpoon.x - HARPOON_HIT_HALF_WIDTH
+  const harpoonRight = harpoon.x + HARPOON_HIT_HALF_WIDTH
+
+  const horizontalOverlap = balloonRight > harpoonLeft && balloonLeft < harpoonRight
+  const verticalOverlap = balloonTop > LAUNCH_Y && balloonBottom < harpoon.tipY
+
+  return horizontalOverlap && verticalOverlap
+}
+
+function splitBalloon(genId: IdGenerator, balloon: BalloonState): BalloonState[] {
+  const nextTier = BALLOON_TIERS[balloon.tier].next
+  if (nextTier === null) return []
+
+  const centerX = balloon.x + balloon.size / 2
+  return [
+    createBalloon(genId, nextTier, centerX, balloon.y, BALLOON_SPLIT_SPEED),
+    createBalloon(genId, nextTier, centerX, balloon.y, -BALLOON_SPLIT_SPEED),
+  ]
+}
+
+function GameScreen() {
+  const nextBalloonId = useRef(0)
+  const genBalloonId: IdGenerator = () => nextBalloonId.current++
+  const [gameState, setGameState] = useState<GameState>(() =>
+    createInitialGameState(genBalloonId),
+  )
+  const pressedKeys = useRef(new Set<string>())
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -43,10 +167,13 @@ function GameScreen() {
       if (event.code === 'Space') {
         event.preventDefault()
         if (!event.repeat) {
-          setHarpoon((current) =>
-            current === null
-              ? { x: playerXRef.current + PLAYER_WIDTH / 2, tipY: LAUNCH_Y }
-              : current,
+          setGameState((prev) =>
+            prev.harpoon === null
+              ? {
+                  ...prev,
+                  harpoon: { x: prev.playerX + PLAYER_WIDTH / 2, tipY: LAUNCH_Y },
+                }
+              : prev,
           )
         }
       }
@@ -71,21 +198,43 @@ function GameScreen() {
       const deltaSeconds = (time - lastTime) / 1000
       lastTime = time
 
-      const movingLeft = LEFT_KEYS.some((key) => pressedKeys.current.has(key))
-      const movingRight = RIGHT_KEYS.some((key) => pressedKeys.current.has(key))
+      setGameState((prev) => {
+        const movingLeft = LEFT_KEYS.some((key) => pressedKeys.current.has(key))
+        const movingRight = RIGHT_KEYS.some((key) => pressedKeys.current.has(key))
 
-      if (movingLeft !== movingRight) {
-        const direction = movingRight ? 1 : -1
-        setPlayerX((x) => {
-          const next = x + direction * PLAYER_SPEED * deltaSeconds
-          return Math.min(Math.max(next, 0), STAGE_WIDTH - PLAYER_WIDTH)
-        })
-      }
+        let nextPlayerX = prev.playerX
+        if (movingLeft !== movingRight) {
+          const direction = movingRight ? 1 : -1
+          nextPlayerX = Math.min(
+            Math.max(prev.playerX + direction * PLAYER_SPEED * deltaSeconds, 0),
+            STAGE_WIDTH - PLAYER_WIDTH,
+          )
+        }
 
-      setHarpoon((current) => {
-        if (current === null) return current
-        const nextTipY = current.tipY + HARPOON_SPEED * deltaSeconds
-        return nextTipY < STAGE_HEIGHT ? { ...current, tipY: nextTipY } : null
+        let nextHarpoon = prev.harpoon
+        if (nextHarpoon) {
+          const nextTipY = nextHarpoon.tipY + HARPOON_SPEED * deltaSeconds
+          nextHarpoon = nextTipY < STAGE_HEIGHT ? { ...nextHarpoon, tipY: nextTipY } : null
+        }
+
+        let nextBalloons = prev.balloons.map((balloon) => stepBalloon(balloon, deltaSeconds))
+
+        if (nextHarpoon) {
+          const hitIndex = nextBalloons.findIndex((balloon) =>
+            isHitByHarpoon(balloon, nextHarpoon!),
+          )
+          if (hitIndex !== -1) {
+            const hitBalloon = nextBalloons[hitIndex]
+            nextBalloons = [
+              ...nextBalloons.slice(0, hitIndex),
+              ...nextBalloons.slice(hitIndex + 1),
+              ...splitBalloon(genBalloonId, hitBalloon),
+            ]
+            nextHarpoon = null
+          }
+        }
+
+        return { playerX: nextPlayerX, harpoon: nextHarpoon, balloons: nextBalloons }
       })
 
       animationFrameId = requestAnimationFrame(tick)
@@ -100,6 +249,8 @@ function GameScreen() {
     }
   }, [])
 
+  const { playerX, harpoon, balloons } = gameState
+
   return (
     <main className="game-screen">
       <Hud lives={INITIAL_LIVES} score={INITIAL_SCORE} />
@@ -107,12 +258,17 @@ function GameScreen() {
         <div className="stage-floor" />
         <Player x={playerX} />
         {harpoon && (
-          <Harpoon
-            x={harpoon.x}
-            bottom={LAUNCH_Y}
-            height={harpoon.tipY - LAUNCH_Y}
-          />
+          <Harpoon x={harpoon.x} bottom={LAUNCH_Y} height={harpoon.tipY - LAUNCH_Y} />
         )}
+        {balloons.map((balloon) => (
+          <Balloon
+            key={balloon.id}
+            x={balloon.x}
+            y={balloon.y}
+            size={balloon.size}
+            color={balloon.color}
+          />
+        ))}
       </div>
     </main>
   )
