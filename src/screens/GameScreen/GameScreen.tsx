@@ -18,17 +18,15 @@ const RIGHT_KEYS = ['arrowright', 'd']
 const CONTROLLED_KEYS = [...LEFT_KEYS, ...RIGHT_KEYS]
 
 interface HarpoonState {
-  id: number
   x: number
   tipY: number
 }
 
 function GameScreen() {
   const [playerX, setPlayerX] = useState((STAGE_WIDTH - PLAYER_WIDTH) / 2)
-  const [harpoons, setHarpoons] = useState<HarpoonState[]>([])
+  const [harpoon, setHarpoon] = useState<HarpoonState | null>(null)
   const pressedKeys = useRef(new Set<string>())
   const playerXRef = useRef(playerX)
-  const nextHarpoonId = useRef(0)
 
   useEffect(() => {
     playerXRef.current = playerX
@@ -45,14 +43,11 @@ function GameScreen() {
       if (event.code === 'Space') {
         event.preventDefault()
         if (!event.repeat) {
-          setHarpoons((prev) => [
-            ...prev,
-            {
-              id: nextHarpoonId.current++,
-              x: playerXRef.current + PLAYER_WIDTH / 2,
-              tipY: LAUNCH_Y,
-            },
-          ])
+          setHarpoon((current) =>
+            current === null
+              ? { x: playerXRef.current + PLAYER_WIDTH / 2, tipY: LAUNCH_Y }
+              : current,
+          )
         }
       }
     }
@@ -87,14 +82,11 @@ function GameScreen() {
         })
       }
 
-      setHarpoons((prev) =>
-        prev
-          .map((harpoon) => ({
-            ...harpoon,
-            tipY: harpoon.tipY + HARPOON_SPEED * deltaSeconds,
-          }))
-          .filter((harpoon) => harpoon.tipY < STAGE_HEIGHT),
-      )
+      setHarpoon((current) => {
+        if (current === null) return current
+        const nextTipY = current.tipY + HARPOON_SPEED * deltaSeconds
+        return nextTipY < STAGE_HEIGHT ? { ...current, tipY: nextTipY } : null
+      })
 
       animationFrameId = requestAnimationFrame(tick)
     }
@@ -114,14 +106,13 @@ function GameScreen() {
       <div className="stage">
         <div className="stage-floor" />
         <Player x={playerX} />
-        {harpoons.map((harpoon) => (
+        {harpoon && (
           <Harpoon
-            key={harpoon.id}
             x={harpoon.x}
             bottom={LAUNCH_Y}
             height={harpoon.tipY - LAUNCH_Y}
           />
-        ))}
+        )}
       </div>
     </main>
   )
