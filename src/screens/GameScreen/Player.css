@@ -1,8 +1,6 @@
 .player {
   position: absolute;
   bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
   width: 32px;
   height: 40px;
   background: var(--accent);
